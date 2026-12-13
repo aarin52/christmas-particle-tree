@@ -170,6 +170,27 @@
       letter-spacing: .04em;
     }
 
+    .prompt {
+      position: fixed;
+      z-index: 4;
+      left: 50%;
+      bottom: clamp(104px, 15vh, 150px);
+      transform: translate(-50%, 10px);
+      color: rgba(240, 238, 224, .58);
+      font-family: Georgia, "STSong", serif;
+      font-size: 12px;
+      letter-spacing: .22em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .7s ease, transform .9s ease;
+    }
+
+    .prompt.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
     .dock {
       position: fixed;
       z-index: 8;
@@ -413,6 +434,10 @@
       transition: none !important;
     }
 
+    body.capture .prompt {
+      transition: none !important;
+    }
+
     @media (max-width: 520px) {
       .dock {
         width: calc(100vw - 24px);
@@ -453,13 +478,44 @@
     }
 
     @media (min-aspect-ratio: 4/3) {
-      body.capture .greeting {
-        top: 30px;
+      .greeting {
+        top: 39%;
+        left: clamp(28px, 5.3vw, 120px);
+        width: min(60vw, 1080px);
+        transform: translateY(-32%) translateX(-10px);
+        text-align: left;
       }
 
+      .greeting.visible {
+        transform: translateY(-50%) translateX(0);
+      }
+
+      .title {
+        font-family: "Script MT Bold", "Brush Script MT", "Freestyle Script", "Apple Chancery", "Zapfino", Georgia, serif;
+        font-size: clamp(44px, 4.8vw, 92px);
+        font-weight: 400;
+        line-height: 1.02;
+        letter-spacing: -.018em;
+        white-space: nowrap;
+      }
+
+      .wish {
+        margin-left: 7px;
+        max-width: 480px;
+      }
+
+      .signature {
+        margin-left: 8px;
+      }
+
+      body.capture .eyebrow,
       body.capture .wish,
       body.capture .signature {
         display: none;
+      }
+
+      .prompt {
+        bottom: 8.5vh;
       }
     }
 
@@ -486,6 +542,8 @@
     <p class="wish">愿这个冬天，每一束温柔的光<br>都恰好落在你身上。</p>
     <div class="signature" id="fromLine"></div>
   </section>
+
+  <p class="prompt visible" id="prompt">轻触烛光，点亮星河</p>
 
   <aside class="hint" id="hint">拖动旋转 · 轻触许愿</aside>
 
@@ -546,6 +604,7 @@
       const greeting = document.getElementById("greeting");
       const toLine = document.getElementById("toLine");
       const fromLine = document.getElementById("fromLine");
+      const prompt = document.getElementById("prompt");
       const musicButton = document.getElementById("musicButton");
       const shareButton = document.getElementById("shareButton");
       const customizeButton = document.getElementById("customizeButton");
@@ -570,6 +629,8 @@
       let H = 0;
       let DPR = 1;
       let particles = [];
+      let branches = [];
+      let ornaments = [];
       let stars = [];
       let snowflakes = [];
       let burstParticles = [];
@@ -601,6 +662,11 @@
         return x * x * (3 - 2 * x);
       }
 
+      function pseudoRandom(value) {
+        const number = Math.sin(value * 127.1 + 311.7) * 43758.5453;
+        return number - Math.floor(number);
+      }
+
       function rgba(parts, alpha) {
         return `rgba(${parts[0]},${parts[1]},${parts[2]},${alpha})`;
       }
@@ -608,7 +674,6 @@
       function buildScene() {
         const random = mulberry32(20261225);
         const areaFactor = Math.sqrt((W * H) / (390 * 844));
-        const particleCount = clamp(Math.round(1880 * areaFactor), 1350, 2800);
         const lightPalette = [
           [255, 214, 121],
           [255, 173, 160],
@@ -616,43 +681,112 @@
           [146, 227, 213],
           [255, 229, 171]
         ];
-        const greenPalette = [
-          [34, 150, 112],
-          [47, 177, 133],
-          [80, 201, 150],
-          [24, 117, 101],
-          [102, 195, 144]
+        const needlePalette = [
+          [22, 94, 73],
+          [29, 125, 91],
+          [52, 160, 117],
+          [104, 199, 153],
+          [177, 230, 201]
         ];
 
+        branches = [];
+        ornaments = [];
         particles = [];
-        for (let i = 0; i < particleCount; i++) {
-          const y = 0.018 + 0.955 * Math.pow(random(), 0.8);
-          const rim = Math.pow(1 - y, 0.82);
-          const surface = random() < 0.58;
-          const radial = rim * (surface ? 0.79 + random() * 0.2 : Math.pow(random(), 0.58));
-          const angle = random() * Math.PI * 2 + y * Math.PI * 4.9;
-          const isLight = random() < 0.06 || (Math.abs(Math.sin(angle * 3.2 + y * 19)) > 0.982);
-          const color = isLight
-            ? lightPalette[Math.floor(random() * lightPalette.length)]
-            : greenPalette[Math.floor(random() * greenPalette.length)];
 
+        const tierCount = 17;
+        for (let tier = 0; tier < tierCount; tier++) {
+          const y = 0.045 + (tier / (tierCount - 1)) * 0.92;
+          const rim = Math.pow(1 - y, 0.82);
+          const branchCount = Math.round(9 + rim * 15);
+          for (let branchIndex = 0; branchIndex < branchCount; branchIndex++) {
+            const angle =
+              (branchIndex / branchCount) * Math.PI * 2 +
+              tier * 0.61 +
+              (random() - 0.5) * 0.21;
+            const length = rim * (0.73 + random() * 0.29);
+            branches.push({
+              y: y + (random() - 0.5) * 0.012,
+              angle,
+              length,
+              droop: 0.014 + random() * 0.04,
+              phase: random() * Math.PI * 2
+            });
+          }
+        }
+
+        const particleScale = clamp(0.78 * areaFactor, 0.72, 1.12);
+        for (const branch of branches) {
+          const count = Math.max(4, Math.round((5 + branch.length * 11) * particleScale));
+          for (let needle = 0; needle < count; needle++) {
+            const along = (needle + random() * 0.8) / count;
+            const spread = 0.035 + branch.length * 0.055;
+            const angle = branch.angle + (random() - 0.5) * spread;
+            const radial = branch.length * (0.05 + along * 0.95);
+            const isLight = random() < 0.045;
+            const isSparkle = !isLight && random() < 0.38;
+            const color = isLight
+              ? lightPalette[Math.floor(random() * lightPalette.length)]
+              : isSparkle
+                ? [218, 242, 228]
+                : needlePalette[Math.floor(random() * needlePalette.length)];
+
+            particles.push({
+              x: Math.cos(angle) * radial,
+              y: branch.y - branch.droop * Math.pow(along, 1.5) + (random() - 0.5) * 0.018,
+              z: Math.sin(angle) * radial * 0.68,
+              color,
+              isLight,
+              size: isLight ? 1.15 + random() * 1.55 : 0.42 + random() * 1.05,
+              phase: random() * Math.PI * 2,
+              speed: 0.65 + random() * 1.7,
+              delay: 3.9 + (1 - branch.y) * 0.6 + random() * 0.38,
+              drift: (random() - 0.5) * 0.8,
+              spin: random() * Math.PI * 2
+            });
+          }
+        }
+
+        for (let i = 0; i < 210; i++) {
+          const y = 0.03 + random() * 0.94;
+          const angle = random() * Math.PI * 2;
+          const radius = 0.018 + random() * 0.028;
           particles.push({
-            x: Math.cos(angle) * radial,
+            x: Math.cos(angle) * radius,
             y,
-            z: Math.sin(angle) * radial * 0.68,
-            color,
-            isLight,
-            size: isLight ? 1.25 + random() * 1.8 : 0.62 + random() * 1.28,
+            z: Math.sin(angle) * radius,
+            color: [45, 78, 58],
+            isLight: false,
+            size: 0.55 + random() * 0.7,
             phase: random() * Math.PI * 2,
-            speed: 0.7 + random() * 1.4,
-            delay: 0.25 + y * 1.15 + random() * 2.4,
-            drift: (random() - 0.5) * 0.8,
+            speed: 0.8 + random() * 0.8,
+            delay: 4.1,
+            drift: 0,
             spin: random() * Math.PI * 2
           });
         }
 
+        const ornamentColors = [
+          [235, 116, 139],
+          [245, 192, 95],
+          [255, 151, 173],
+          [239, 177, 78]
+        ];
+        for (let i = 0; i < 12; i++) {
+          const y = 0.2 + (i / 11) * 0.57;
+          const rim = Math.pow(1 - y, 0.84);
+          ornaments.push({
+            x: Math.cos(i * 2.35 + 0.5) * rim * 0.8,
+            y,
+            z: Math.sin(i * 2.35 + 0.5) * rim * 0.62,
+            color: ornamentColors[i % ornamentColors.length],
+            size: 10 + random() * 7,
+            phase: random() * Math.PI * 2,
+            bell: i % 3 !== 1
+          });
+        }
+
         stars = [];
-        for (let i = 0; i < 130; i++) {
+        for (let i = 0; i < 190; i++) {
           stars.push({
             x: random(),
             y: random() * 0.58,
@@ -663,13 +797,13 @@
         }
 
         snowflakes = [];
-        for (let i = 0; i < 105; i++) {
+        for (let i = 0; i < 420; i++) {
           snowflakes.push({
             x: random(),
-            y: random(),
-            size: 0.35 + random() * 1.3,
-            speed: 0.012 + random() * 0.03,
-            sway: 0.002 + random() * 0.005,
+            y: random() * 1.08,
+            size: 0.18 + random() * 0.95,
+            speed: 0.004 + random() * 0.016,
+            sway: 0.001 + random() * 0.004,
             phase: random() * Math.PI * 2
           });
         }
@@ -688,8 +822,11 @@
       }
 
       function drawAurora(t) {
+        const reveal = smoothstep(4.8, 8.1, t);
+        if (reveal <= 0) return;
         ctx.save();
         ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = reveal;
 
         const bands = [
           { y: 0.18, amp: 0.055, phase: 0.1, width: 0.105, color: [62, 218, 178], alpha: 0.105 },
@@ -721,6 +858,20 @@
           ctx.lineCap = "round";
           ctx.filter = `blur(${Math.max(15, H * 0.024)}px)`;
           ctx.stroke();
+        }
+
+        for (let i = 0; i < 14; i++) {
+          const x = W * (0.04 + i / 13 * 0.92) + Math.sin(t * 0.16 + i) * W * 0.025;
+          const width = W * (0.015 + pseudoRandom(i + 71) * 0.022);
+          const height = H * (0.2 + pseudoRandom(i + 13) * 0.16);
+          const ray = ctx.createLinearGradient(0, H * 0.18, 0, H * 0.18 + height);
+          ray.addColorStop(0, "rgba(153, 118, 206, 0)");
+          ray.addColorStop(0.22, `rgba(119, 116, 200, ${0.035 + pseudoRandom(i + 33) * 0.035})`);
+          ray.addColorStop(0.56, `rgba(62, 201, 168, ${0.05 + pseudoRandom(i + 51) * 0.04})`);
+          ray.addColorStop(1, "rgba(56, 190, 161, 0)");
+          ctx.fillStyle = ray;
+          ctx.filter = `blur(${Math.max(4, W * 0.007)}px)`;
+          ctx.fillRect(x - width / 2, H * 0.18, width, height);
         }
         ctx.restore();
       }
@@ -781,6 +932,12 @@
         }
 
         drawGround();
+
+        const introShade = 0.56 * (1 - smoothstep(1.2, 4.9, t));
+        if (introShade > 0) {
+          ctx.fillStyle = `rgba(0, 3, 8, ${introShade})`;
+          ctx.fillRect(0, 0, W, H);
+        }
       }
 
       function drawGround() {
@@ -806,6 +963,184 @@
         ctx.fillRect(0, H * 0.7, W, H * 0.3);
       }
 
+      function drawIntroEffects(t) {
+        if (t > 4.45) return;
+        const cx = W * 0.5;
+        const baseY = H * 0.64;
+        const columnHeight = H * 0.43;
+        const sceneScale = Math.min(W, H);
+        const candleAlpha = 1 - smoothstep(1.35, 2.15, t);
+        const orbCenterY = H * 0.5;
+
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+
+        if (candleAlpha > 0) {
+          const baseGlow = ctx.createRadialGradient(cx, baseY + H * 0.05, 0, cx, baseY + H * 0.05, sceneScale * 0.3);
+          baseGlow.addColorStop(0, `rgba(255, 211, 130, ${0.18 * candleAlpha})`);
+          baseGlow.addColorStop(0.38, `rgba(208, 170, 102, ${0.07 * candleAlpha})`);
+          baseGlow.addColorStop(1, "rgba(255, 202, 111, 0)");
+          ctx.fillStyle = baseGlow;
+          ctx.fillRect(cx - sceneScale * 0.38, baseY - sceneScale * 0.06, sceneScale * 0.76, sceneScale * 0.36);
+
+          const beam = ctx.createLinearGradient(cx, baseY, cx, baseY - columnHeight);
+          beam.addColorStop(0, `rgba(255, 214, 148, ${0.3 * candleAlpha})`);
+          beam.addColorStop(0.72, `rgba(255, 235, 188, ${0.1 * candleAlpha})`);
+          beam.addColorStop(1, "rgba(255, 248, 217, 0)");
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(cx - sceneScale * 0.055, baseY);
+          ctx.lineTo(cx - sceneScale * 0.012, baseY - columnHeight);
+          ctx.lineTo(cx + sceneScale * 0.012, baseY - columnHeight);
+          ctx.lineTo(cx + sceneScale * 0.055, baseY);
+          ctx.closePath();
+          ctx.filter = `blur(${Math.max(7, sceneScale * 0.012)}px)`;
+          ctx.fill();
+          ctx.filter = "none";
+
+          for (let i = 0; i < 280; i++) {
+            const seed = pseudoRandom(i + 12);
+            const speed = 0.09 + pseudoRandom(i + 81) * 0.18;
+            const lifecycle = (seed + t * speed) % 1;
+            const spread = sceneScale * (0.015 + (1 - lifecycle) * 0.035);
+            const x = cx + (pseudoRandom(i + 310) - 0.5) * spread;
+            const y = baseY - lifecycle * columnHeight;
+            const alpha = candleAlpha * Math.sin(lifecycle * Math.PI) * (0.28 + seed * 0.78);
+            const size = 0.35 + pseudoRandom(i + 600) * 1.35;
+            ctx.fillStyle = `rgba(255, ${195 + Math.floor(seed * 48)}, ${125 + Math.floor(seed * 80)}, ${alpha})`;
+            ctx.fillRect(x, y, size, size);
+          }
+
+          for (let i = 0; i < 105; i++) {
+            const angle = i * 0.47 + t * 1.8;
+            const radius = sceneScale * (0.035 + (i / 105) * 0.19);
+            const x = cx + Math.cos(angle) * radius;
+            const y = baseY + H * 0.08 + Math.sin(angle * 1.6) * H * 0.012;
+            ctx.fillStyle = `rgba(255, 220, 156, ${candleAlpha * (0.35 + 0.4 * (1 - i / 105))})`;
+            ctx.fillRect(x, y, 1.2, 1.2);
+          }
+
+          for (let i = 0; i < 110; i++) {
+            const seed = pseudoRandom(i + 921);
+            const age = (seed + t * 0.42) % 1;
+            const x = cx + (pseudoRandom(i + 72) - 0.5) * sceneScale * (0.036 + age * 0.075);
+            const y = baseY - columnHeight - age * H * 0.12;
+            ctx.fillStyle = `rgba(255, 245, 211, ${candleAlpha * (1 - age) * 0.8})`;
+            ctx.beginPath();
+            ctx.arc(x, y, 0.5 + seed * 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        const orbAlpha = smoothstep(1.25, 1.95, t) * (1 - smoothstep(2.72, 3.16, t));
+        if (orbAlpha > 0) {
+          const pulse = 0.82 + Math.sin(t * 8.5) * 0.12;
+          const orbRadius = sceneScale * (0.009 + smoothstep(1.5, 2.8, t) * 0.012) * pulse;
+          const orbGlow = ctx.createRadialGradient(cx, orbCenterY, 0, cx, orbCenterY, orbRadius * 6);
+          orbGlow.addColorStop(0, `rgba(255, 253, 226, ${0.98 * orbAlpha})`);
+          orbGlow.addColorStop(0.13, `rgba(255, 227, 163, ${0.88 * orbAlpha})`);
+          orbGlow.addColorStop(0.48, `rgba(255, 198, 105, ${0.18 * orbAlpha})`);
+          orbGlow.addColorStop(1, "rgba(255, 190, 91, 0)");
+          ctx.fillStyle = orbGlow;
+          ctx.fillRect(cx - orbRadius * 6, orbCenterY - orbRadius * 6, orbRadius * 12, orbRadius * 12);
+        }
+
+        if (t >= 2.76 && t <= 4.35) {
+          const age = clamp((t - 2.76) / 1.48, 0, 1);
+          const maxRadius = sceneScale * 0.64;
+          const burstGlow = ctx.createRadialGradient(cx, orbCenterY, 0, cx, orbCenterY, sceneScale * 0.16);
+          burstGlow.addColorStop(0, `rgba(255, 248, 211, ${Math.pow(1 - age, 2) * 0.62})`);
+          burstGlow.addColorStop(0.24, `rgba(255, 218, 142, ${Math.pow(1 - age, 2) * 0.24})`);
+          burstGlow.addColorStop(1, "rgba(255, 194, 96, 0)");
+          ctx.fillStyle = burstGlow;
+          ctx.fillRect(cx - sceneScale * 0.18, orbCenterY - sceneScale * 0.18, sceneScale * 0.36, sceneScale * 0.36);
+          ctx.lineCap = "round";
+          for (let i = 0; i < 760; i++) {
+            const seed = pseudoRandom(i + 41);
+            const angle = seed * Math.PI * 2;
+            const reach = maxRadius * (0.28 + pseudoRandom(i + 190) * 0.72);
+            const radius = easeOutCubic(age) * reach;
+            const previous = Math.max(0, radius - sceneScale * (0.01 + pseudoRandom(i + 880) * 0.025));
+            const x = cx + Math.cos(angle) * radius;
+            const y = orbCenterY + Math.sin(angle) * radius * 0.68 + age * age * sceneScale * 0.04;
+            const previousX = cx + Math.cos(angle) * previous;
+            const previousY = orbCenterY + Math.sin(angle) * previous * 0.68 + age * age * sceneScale * 0.04;
+            const alpha = Math.pow(1 - age, 1.75) * (0.25 + pseudoRandom(i + 730) * 0.7);
+            const warm = pseudoRandom(i + 500);
+            ctx.strokeStyle = warm < 0.62
+              ? `rgba(255, 217, 150, ${alpha})`
+              : `rgba(197, 239, 209, ${alpha * 0.9})`;
+            ctx.lineWidth = 0.45 + pseudoRandom(i + 281) * 1.05;
+            ctx.beginPath();
+            ctx.moveTo(previousX, previousY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      function drawFirework(t, start, cx, cy, seed) {
+        const local = t - start;
+        if (local < 0 || local > 1.7) return;
+        const progress = local / 1.7;
+        const fade = Math.pow(1 - progress, 1.3);
+        const radius = Math.min(W, H) * 0.12 * easeOutCubic(progress);
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.strokeStyle = `rgba(226, 241, 224, ${0.7 * fade})`;
+        ctx.lineWidth = 0.7;
+        for (let i = 0; i < 52; i++) {
+          const seedA = pseudoRandom(seed + i);
+          const angle = seedA * Math.PI * 2;
+          const reach = radius * (0.55 + pseudoRandom(seed + 100 + i) * 0.55);
+          const x = cx + Math.cos(angle) * reach;
+          const y = cy + Math.sin(angle) * reach * 0.78 + progress * progress * 12;
+          const tail = 0.82 + pseudoRandom(seed + 220 + i) * 0.12;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(angle) * reach * tail, cy + Math.sin(angle) * reach * tail * 0.78);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255, 220, 164, ${0.72 * fade})`;
+          ctx.fillRect(x, y, 1.2, 1.2);
+        }
+        ctx.restore();
+      }
+
+      function drawSkyEvents(t) {
+        drawFirework(t, 9.55, W * 0.82, H * 0.22, 310);
+        drawFirework(t, 19.1, W * 0.82, H * 0.25, 610);
+        drawFirework(t, 23.05, W * 0.13, H * 0.055, 920);
+
+        const meteors = [
+          { start: 11.2, x1: 0.7, y1: 0.25, x2: 0.96, y2: 0.14 },
+          { start: 17.7, x1: 0.47, y1: 0.34, x2: 0.27, y2: 0.18 },
+          { start: 23.15, x1: 0.78, y1: 0.08, x2: 0.96, y2: 0.17 }
+        ];
+        for (const meteor of meteors) {
+          const local = (t - meteor.start) / 0.75;
+          if (local < 0 || local > 1) continue;
+          const ease = easeOutCubic(local);
+          const x = (meteor.x1 + (meteor.x2 - meteor.x1) * ease) * W;
+          const y = (meteor.y1 + (meteor.y2 - meteor.y1) * ease) * H;
+          const dx = (meteor.x2 - meteor.x1) * W;
+          const dy = (meteor.y2 - meteor.y1) * H;
+          const length = Math.hypot(dx, dy) * 0.23;
+          const nx = dx / Math.hypot(dx, dy);
+          const ny = dy / Math.hypot(dx, dy);
+          const tail = ctx.createLinearGradient(x - nx * length, y - ny * length, x, y);
+          tail.addColorStop(0, "rgba(225, 244, 234, 0)");
+          tail.addColorStop(1, `rgba(244, 250, 235, ${0.9 * Math.sin(local * Math.PI)})`);
+          ctx.strokeStyle = tail;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(x - nx * length, y - ny * length);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+      }
+
       function project(x, y, z, yaw, scale) {
         const cos = Math.cos(yaw);
         const sin = Math.sin(yaw);
@@ -823,22 +1158,22 @@
       }
 
       function drawTree(t, yaw) {
-        const baseRadius = Math.min(W * 0.31, H * 0.195);
+        const baseRadius = getTreeScale();
         const drawList = [];
+        const treeReveal = smoothstep(3.86, 4.7, t);
+        if (treeReveal <= 0) return;
 
-        drawTreeHaze(t, baseRadius);
+        drawTreeHaze(t, baseRadius, treeReveal);
+        drawBranchStructure(t, baseRadius, yaw);
 
         for (const p of particles) {
-          const progress = smoothstep(p.delay, p.delay + 3.5, t);
+          const progress = smoothstep(p.delay, p.delay + 0.92, t);
           if (progress <= 0) continue;
 
-          const rise = easeOutCubic(progress);
-          const swirl = (1 - progress) * (2.2 + p.drift);
-          const startX = Math.cos(p.spin + t * 0.7) * (0.12 + p.drift * 0.1);
-          const startZ = Math.sin(p.spin + t * 0.7) * (0.12 + p.drift * 0.1);
-          const localY = p.y * rise;
-          const localX = p.x * rise + startX * swirl * Math.sin(t * 1.1 + p.phase);
-          const localZ = p.z * rise + startZ * swirl;
+          const settle = easeOutCubic(progress);
+          const localY = p.y + (1 - settle) * 0.72;
+          const localX = p.x * (0.84 + settle * 0.16) + (1 - settle) * Math.sin(p.spin + t * 1.8) * 0.018;
+          const localZ = p.z * (0.84 + settle * 0.16);
           const projected = project(localX, localY, localZ, yaw, baseRadius);
 
           drawList.push({
@@ -849,7 +1184,8 @@
             phase: p.phase,
             speed: p.speed,
             depth: projected.z,
-            yLocal: p.y
+            yLocal: p.y,
+            reveal: smoothstep(0, 0.42, progress)
           });
         }
 
@@ -858,7 +1194,7 @@
         for (const p of drawList) {
           const twinkle = 0.62 + 0.38 * Math.sin(t * p.speed * 2.1 + p.phase);
           const perspectiveScale = clamp(1.16 - p.depth * 0.16, 0.74, 1.42);
-          const alpha = p.alpha * twinkle * (p.isLight ? 1 : 1.18);
+          const alpha = p.alpha * twinkle * p.reveal * (p.isLight ? 1 : 1.28);
           const size = p.size * perspectiveScale;
           ctx.fillStyle = rgba(p.color, alpha);
 
@@ -874,11 +1210,18 @@
           }
         }
 
-        drawGarlands(t, baseRadius, yaw);
+        drawOrnaments(t, baseRadius, yaw);
         drawStar(t, baseRadius);
       }
 
-      function drawTreeHaze(t, scale) {
+      function getTreeScale() {
+        const wide = W / H > 1.42;
+        return wide
+          ? Math.min(W * 0.215, H * 0.315)
+          : Math.min(W * 0.31, H * 0.195);
+      }
+
+      function drawTreeHaze(t, scale, reveal) {
         const shimmer = 0.86 + Math.sin(t * 0.7) * 0.08;
         const topY = H * 0.255;
         const baseY = H * 0.795;
@@ -895,45 +1238,129 @@
         ctx.closePath();
         ctx.fillStyle = haze;
         ctx.filter = `blur(${Math.max(7, scale * 0.09)}px)`;
+        ctx.globalAlpha = reveal;
         ctx.fill();
         ctx.restore();
       }
 
-      function drawGarlands(t, scale, yaw) {
-        const strings = [
-          { y: 0.27, turns: 2.15, phase: 1.2 },
-          { y: 0.49, turns: 2.6, phase: 3.1 },
-          { y: 0.7, turns: 3.05, phase: 5.2 }
-        ];
+      function drawBranchStructure(t, scale, yaw) {
         ctx.save();
-        ctx.globalCompositeOperation = "screen";
-        for (const string of strings) {
-          const count = 44;
-          for (let i = 0; i < count; i++) {
-            const u = i / (count - 1);
-            const y = string.y + (u - 0.5) * 0.065;
-            const radius = Math.pow(1 - y, 0.85) * 0.91;
-            const angle = u * Math.PI * 2 * string.turns + string.phase;
-            const x = Math.cos(angle) * radius;
-            const z = Math.sin(angle) * radius * 0.68;
-            const pos = project(x, y, z, yaw, scale);
-            const glow = 0.55 + 0.45 * Math.sin(t * 2.3 + i * 0.74 + string.phase);
-            const dot = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, 3.7);
-            dot.addColorStop(0, `rgba(255,235,172,${0.42 * glow})`);
-            dot.addColorStop(1, "rgba(255,214,121,0)");
-            ctx.fillStyle = dot;
-            ctx.fillRect(pos.x - 4, pos.y - 4, 8, 8);
+        ctx.lineCap = "round";
+        for (const branch of branches) {
+          const start = 3.83 + (1 - branch.y) * 0.55;
+          const reveal = smoothstep(start, start + 0.95, t);
+          if (reveal <= 0) continue;
+          const drop = (1 - easeOutCubic(reveal)) * 0.72;
+          const innerX = Math.cos(branch.angle) * branch.length * 0.035;
+          const innerZ = Math.sin(branch.angle) * branch.length * 0.035;
+          const outerX = Math.cos(branch.angle) * branch.length;
+          const outerZ = Math.sin(branch.angle) * branch.length * 0.68;
+          const inner = project(innerX, branch.y + drop, innerZ, yaw, scale);
+          const middle = project(
+            (innerX + outerX) * 0.5,
+            branch.y + drop - branch.droop * 0.28,
+            (innerZ + outerZ) * 0.5,
+            yaw,
+            scale
+          );
+          const outer = project(outerX, branch.y + drop - branch.droop, outerZ, yaw, scale);
+          ctx.globalAlpha = reveal * clamp(0.28 + branch.length * 0.34, 0.2, 0.58);
+          ctx.strokeStyle = "rgba(33,119,86,1)";
+          ctx.lineWidth = clamp(scale * 0.0042 * (0.7 + branch.length), 0.5, 2.6);
+          ctx.beginPath();
+          ctx.moveTo(inner.x, inner.y);
+          ctx.quadraticCurveTo(middle.x, middle.y, outer.x, outer.y);
+          ctx.stroke();
+
+          if (branch.length > 0.28) {
+            const twigAngle = branch.angle + 0.22;
+            const tip = project(
+              Math.cos(twigAngle) * branch.length * 0.88,
+              branch.y + drop - branch.droop - 0.022,
+              Math.sin(twigAngle) * branch.length * 0.88 * 0.68,
+              yaw,
+              scale
+            );
+            ctx.globalAlpha = reveal * 0.24;
+            ctx.beginPath();
+            ctx.moveTo(middle.x, middle.y);
+            ctx.lineTo(tip.x, tip.y);
+            ctx.stroke();
           }
         }
         ctx.restore();
       }
 
+      function drawOrnaments(t, scale, yaw) {
+        const reveal = smoothstep(6.0, 7.1, t);
+        if (reveal <= 0) return;
+        const drop = (1 - smoothstep(5.0, 5.8, t)) * 0.45;
+        const tinted = ornaments
+          .map((ornament, index) => {
+            const position = project(ornament.x, ornament.y + drop, ornament.z, yaw, scale);
+            return { ornament, position, index };
+          })
+          .sort((a, b) => a.position.z - b.position.z);
+
+        for (const item of tinted) {
+          const { ornament, position, index } = item;
+          const depthScale = clamp(1.08 - position.z * 0.24, 0.72, 1.26);
+          const size = ornament.size * depthScale;
+          const glow = 0.86 + 0.14 * Math.sin(t * 2.1 + ornament.phase);
+          ctx.save();
+          ctx.globalAlpha = reveal * glow;
+          ctx.translate(position.x, position.y);
+          ctx.strokeStyle = "rgba(215, 231, 207, .55)";
+          ctx.lineWidth = Math.max(0.6, size * 0.05);
+          ctx.beginPath();
+          ctx.moveTo(0, -size * 1.7);
+          ctx.lineTo(0, -size * 0.78);
+          ctx.stroke();
+
+          ctx.shadowColor = rgba(ornament.color, 0.6);
+          ctx.shadowBlur = size * 0.8;
+          const fill = ctx.createLinearGradient(-size, -size, size, size);
+          fill.addColorStop(0, rgba(ornament.color, 0.98));
+          fill.addColorStop(0.55, rgba([
+            Math.max(0, ornament.color[0] - 44),
+            Math.max(0, ornament.color[1] - 36),
+            Math.max(0, ornament.color[2] - 28)
+          ], 1));
+          fill.addColorStop(1, rgba(ornament.color, 0.7));
+          ctx.fillStyle = fill;
+
+          if (ornament.bell) {
+            ctx.beginPath();
+            ctx.moveTo(-size * 0.45, -size * 0.5);
+            ctx.quadraticCurveTo(-size * 0.52, size * 0.28, -size * 0.66, size * 0.46);
+            ctx.quadraticCurveTo(0, size * 0.68, size * 0.66, size * 0.46);
+            ctx.quadraticCurveTo(size * 0.52, size * 0.28, size * 0.45, -size * 0.5);
+            ctx.quadraticCurveTo(0, -size * 0.78, -size * 0.45, -size * 0.5);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(0, size * 0.64, size * 0.12, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255, 238, 178, .9)";
+            ctx.fill();
+          } else {
+            const sphere = ctx.createRadialGradient(-size * 0.28, -size * 0.32, 0, 0, 0, size * 0.68);
+            sphere.addColorStop(0, "rgba(255,255,245,.95)");
+            sphere.addColorStop(0.34, rgba(ornament.color, 0.95));
+            sphere.addColorStop(1, "rgba(57,24,30,.9)");
+            ctx.fillStyle = sphere;
+            ctx.beginPath();
+            ctx.arc(0, 0, size * 0.58, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
       function drawStar(t, scale) {
-        const appear = smoothstep(3.45, 4.65, t);
+        const appear = smoothstep(9.95, 10.75, t);
         if (appear <= 0) return;
-        const pos = project(0, 1.015, 0, 0, scale);
+        const pos = project(0, 1.04, 0, 0, scale);
         const pulse = 0.88 + Math.sin(t * 2.2) * 0.1;
-        const radius = Math.max(10, scale * 0.072) * appear * pulse;
+        const radius = Math.max(12, scale * 0.105) * (0.15 + appear * 0.85) * pulse;
 
         ctx.save();
         ctx.globalCompositeOperation = "screen";
@@ -958,10 +1385,17 @@
           else ctx.lineTo(x, y);
         }
         ctx.closePath();
-        ctx.fillStyle = "rgba(255, 240, 179, .98)";
+        const starFill = ctx.createLinearGradient(-radius, -radius, radius, radius);
+        starFill.addColorStop(0, "#fff8d8");
+        starFill.addColorStop(0.55, "#f7dc8b");
+        starFill.addColorStop(1, "#c99a43");
+        ctx.fillStyle = starFill;
         ctx.shadowColor = "rgba(255, 210, 103, .95)";
         ctx.shadowBlur = radius * 1.3;
         ctx.fill();
+        ctx.lineWidth = Math.max(0.8, radius * 0.05);
+        ctx.strokeStyle = "rgba(255, 249, 218, .86)";
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -1000,14 +1434,58 @@
       }
 
       function drawGifts(t) {
-        const appear = smoothstep(5.1, 6.4, t);
+        const appear = smoothstep(9.1, 10.2, t);
         if (appear <= 0) return;
-        const s = clamp(Math.min(W, H * 0.6) / 530, 0.6, 1.5);
+        const scale = getTreeScale();
+        const yaw = t * 0.055 + yawOffset;
+        const s = clamp(Math.min(W, H * 0.68) / 610, 0.58, 1.55);
+        const gifts = [
+          { angle: -2.35, radius: 0.48, size: 0.82, tilt: -0.06, colors: ["#d25c68", "#9f3045", "#6d1a29"], ribbon: "#f1cf7c" },
+          { angle: -1.85, radius: 0.68, size: 0.92, tilt: 0.03, colors: ["#bd4f5d", "#81263b", "#4d1420"], ribbon: "#e7bc68" },
+          { angle: 0.62, radius: 0.48, size: 0.9, tilt: -0.04, colors: ["#d7666c", "#9b3542", "#611b2c"], ribbon: "#f2d390" },
+          { angle: 1.08, radius: 0.68, size: 0.76, tilt: 0.08, colors: ["#c75865", "#8c2b3c", "#52151f"], ribbon: "#e8c477" }
+        ];
         ctx.save();
         ctx.globalAlpha = appear;
-        drawGift(W * 0.595, H * 0.824, 46 * s, 38 * s, ["#9d373c", "#6d232b", "#48151c"], "#e2b464", -0.06);
-        drawGift(W * 0.665, H * 0.837, 61 * s, 46 * s, ["#d26a61", "#9f3f42", "#6d282c"], "#f0d591", 0.025);
-        drawGift(W * 0.73, H * 0.83, 36 * s, 30 * s, ["#6d4c7e", "#483053", "#2c1e35"], "#d5ab69", 0.09);
+        for (const gift of gifts) {
+          const position = project(
+            Math.cos(gift.angle) * gift.radius,
+            0.025,
+            Math.sin(gift.angle) * gift.radius * 0.7,
+            yaw,
+            scale
+          );
+          const depthScale = clamp(1.12 - position.z * 0.22, 0.78, 1.25);
+          drawGift(
+            position.x,
+            position.y + gift.size * 10 * s,
+            44 * s * gift.size * depthScale,
+            35 * s * gift.size * depthScale,
+            gift.colors,
+            gift.ribbon,
+            gift.tilt
+          );
+        }
+        ctx.restore();
+      }
+
+      function drawGroundGlow(t) {
+        const reveal = smoothstep(8.2, 10.2, t);
+        if (reveal <= 0) return;
+        const scale = getTreeScale();
+        const cx = W * 0.5;
+        const cy = H * 0.81;
+        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, scale * 1.45);
+        glow.addColorStop(0, `rgba(255, 188, 95, ${0.3 * reveal})`);
+        glow.addColorStop(0.28, `rgba(250, 166, 107, ${0.18 * reveal})`);
+        glow.addColorStop(0.66, `rgba(131, 116, 155, ${0.055 * reveal})`);
+        glow.addColorStop(1, "rgba(70, 86, 119, 0)");
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, scale * 1.6, scale * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
 
@@ -1044,18 +1522,33 @@
       }
 
       function renderScene(t) {
-        const yaw = reduceMotion && !captureMode ? 0.22 : t * 0.135 + yawOffset;
+        const yaw = reduceMotion && !captureMode ? 0.22 : t * 0.055 + yawOffset;
         drawBackground(t);
         drawSnow(t);
+        drawIntroEffects(t);
+        drawGroundGlow(t);
         drawTree(t, yaw);
         drawGifts(t);
+        drawSkyEvents(t);
         drawBursts(t);
         updateGreeting(t);
       }
 
       function updateGreeting(t) {
-        const visible = t >= (captureMode ? 4.75 : 4.35);
+        const reveal = smoothstep(10.35, 11.5, t);
+        const visible = reveal > 0.001;
         greeting.classList.toggle("visible", visible);
+        prompt.classList.toggle("visible", t < 2.25);
+
+        if (captureMode) {
+          greeting.style.opacity = reveal.toFixed(3);
+          greeting.style.filter = `blur(${(1 - reveal) * 7}px)`;
+          greeting.style.transform = W / H > 1.42
+            ? `translateY(${-50 + (1 - reveal) * 12}%) translateX(${(1 - reveal) * -10}px)`
+            : `translate(-50%, ${(1 - reveal) * 14}px)`;
+          prompt.style.opacity = (1 - smoothstep(1.15, 2.25, t)).toFixed(3);
+          prompt.style.transform = `translate(-50%, ${smoothstep(1.15, 2.25, t) * 10}px)`;
+        }
       }
 
       function updatePersonalization() {
@@ -1293,7 +1786,7 @@
         const start = performance.now();
         let last = start;
         function animate(milliseconds) {
-          const t = reduceMotion ? 7.2 : (milliseconds - start) / 1000;
+          const t = reduceMotion ? 12.2 : (milliseconds - start) / 1000;
           renderScene(t);
           last = milliseconds;
           requestAnimationFrame(animate);
